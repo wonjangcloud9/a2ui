@@ -35,6 +35,7 @@ from typing import (
 )
 
 from pydantic import (
+    AfterValidator,
     AliasChoices,
     ConfigDict,
     Field,
@@ -54,7 +55,7 @@ from a2ui.core.schema.v0_9 import (
     DataBinding as DataBinding,
     FunctionCall as _CoreFunctionCall,
 )
-from ..core.base_model import BuilderBaseModel
+from ..core.base_model import BuilderBaseModel, PreservedExtraMixin
 from ..core.child import Child
 from ..core.function_call import (
     ArrayReturn,
@@ -122,6 +123,7 @@ if TYPE_CHECKING:
     _ArrayFn: TypeAlias = FunctionCall[ArrayReturn]
     NonVoidFunctionCall: TypeAlias = FunctionCall[ValueReturn]
     _AnyFn: TypeAlias = FunctionCall[Any]
+    _DataBinding: TypeAlias = DataBinding
 
 else:
     FunctionCall = _CoreFunctionCall
@@ -173,55 +175,68 @@ else:
 
         _declared_return_type: ClassVar[str | None] = "any"
 
+    def _reject_call_in_binding(value: DataBinding) -> DataBinding:
+        if value.model_extra and "call" in value.model_extra:
+            raise ValueError("DataBinding cannot also contain 'call'.")
+        return value
+
+    def _reject_path_in_function_call(value: FunctionCall) -> FunctionCall:
+        if value.model_extra and "path" in value.model_extra:
+            raise ValueError("FunctionCall cannot also contain 'path'.")
+        return value
+
+    _DataBinding = Annotated[DataBinding, AfterValidator(_reject_call_in_binding)]
+    _GuardedFn = Annotated[FunctionCall, AfterValidator(_reject_path_in_function_call)]
+
     _StringFn = Annotated[
-        FunctionCall,
+        _GuardedFn,
         validate_function_return_type(
             frozenset({"string"}), infer_return_type="string"
         ),
     ]
     _NumberFn = Annotated[
-        FunctionCall,
+        _GuardedFn,
         validate_function_return_type(
             frozenset({"number"}), infer_return_type="number"
         ),
     ]
     _BooleanFn = Annotated[
-        FunctionCall,
+        _GuardedFn,
         validate_function_return_type(
             frozenset({"boolean"}), infer_return_type="boolean"
         ),
     ]
     _ArrayFn = Annotated[
-        FunctionCall,
+        _GuardedFn,
         validate_function_return_type(frozenset({"array"}), infer_return_type="array"),
     ]
     NonVoidFunctionCall = Annotated[
-        FunctionCall,
+        _GuardedFn,
         validate_function_return_type(
             frozenset({"string", "number", "boolean", "array", "object", "any"})
         ),
     ]
-    _AnyFn = FunctionCall
+    _AnyFn = _GuardedFn
 
 
 # Canonical Protocol Type Aliases
-DynamicString = Union[StrictStr, DataBinding, _StringFn]
-DynamicNumber = Union[StrictInt, StrictFloat, DataBinding, _NumberFn]
-DynamicBoolean = Union[StrictBool, DataBinding, _BooleanFn]
-DynamicArray = Union[Sequence[Any], DataBinding, _ArrayFn]
-DynamicStringList = Union[Sequence[StrictStr], DataBinding, _ArrayFn]
+DynamicString = Union[StrictStr, _DataBinding, _StringFn]
+DynamicNumber = Union[StrictInt, StrictFloat, _DataBinding, _NumberFn]
+DynamicBoolean = Union[StrictBool, _DataBinding, _BooleanFn]
+DynamicArray = Union[Sequence[Any], _DataBinding, _ArrayFn]
+DynamicStringList = Union[Sequence[StrictStr], _DataBinding, _ArrayFn]
 DynamicValue = Union[
     StrictStr,
     StrictInt,
     StrictFloat,
     StrictBool,
     Sequence[Any],
-    DataBinding,
+    _DataBinding,
     NonVoidFunctionCall,
 ]
 
 
-class CheckRule(_CoreCheckRule):
+class CheckRule(PreservedExtraMixin, _CoreCheckRule):
     """A single validation rule applied to an input component."""
 
     condition: DynamicBoolean = Field(...)
@@ -232,7 +247,7 @@ class CheckRule(_CoreCheckRule):
         return coerce_core_model(cls, _CoreCheckRule, data)
 
 
-class AccessibilityAttributes(_CoreAccessibilityAttributes):
+class AccessibilityAttributes(PreservedExtraMixin, _CoreAccessibilityAttributes):
     """Attributes to enhance accessibility for assistive technologies."""
 
     label: DynamicString | None = Field(default=None)
@@ -244,7 +259,7 @@ class AccessibilityAttributes(_CoreAccessibilityAttributes):
         return coerce_core_model(cls, _CoreAccessibilityAttributes, data)
 
 
-class ActionEvent(_CoreActionEvent):
+class ActionEvent(PreservedExtraMixin, _CoreActionEvent):
     """The event to dispatch to the server."""
 
     context: dict[str, DynamicValue] | None = Field(  # type: ignore[assignment]

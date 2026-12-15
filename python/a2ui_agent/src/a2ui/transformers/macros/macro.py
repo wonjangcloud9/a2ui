@@ -57,6 +57,7 @@ from a2ui.core.schema.v1_0 import (
     AccessibilityAttributes as _CoreAccessibilityV10,
     ActionEvent as _CoreActionEventV10,
     CheckRule as _CoreCheckRuleV10,
+    DataBinding as _CoreDataBindingV10,
     FunctionCall as _CoreFunctionCallV10,
 )
 
@@ -72,6 +73,7 @@ class _MacroProtocolError(A2uiValidationError):
 _DATA_BINDING_TYPES: tuple[type, ...] = (
     builder_v0_9.DataBinding,
     builder_v1_0.DataBinding,
+    _CoreDataBindingV10,
 )
 _FUNCTION_CALL_TYPES: tuple[type, ...] = (
     builder_v0_9.FunctionCall,
@@ -130,6 +132,7 @@ _V1_0_MODEL_TYPES: tuple[type, ...] = (
     _CoreAccessibilityV10,
     _CoreActionEventV10,
     _CoreCheckRuleV10,
+    _CoreDataBindingV10,
     _CoreFunctionCallV10,
 )
 _V0_9_MODEL_TYPES: tuple[type, ...] = (

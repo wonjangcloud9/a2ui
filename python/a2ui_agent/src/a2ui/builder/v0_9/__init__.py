@@ -14,15 +14,22 @@
 
 """A2UI Protocol v0.9 typesafe builder models and wire packaging helpers."""
 
+from __future__ import annotations
+
+from typing import Any
+
 from ..core import (
     OPEN_ENUM,
     OPEN_ENUM_CONTEXT,
-    Child,
     BuilderBaseModel,
+    CatalogRegistryInput,
+    Child,
     ComponentBuilderNode,
     ComponentRef,
     ComponentTree,
     IdAllocator,
+    UnknownComponent,
+    deserialize_component_tree,
     flatten_component_tree,
 )
 from .models import (
@@ -49,6 +56,33 @@ from .models import (
     StringFunctionCall,
     VoidFunctionCall,
 )
+
+
+def deserialize(
+    payload: Any,
+    *,
+    catalogs: CatalogRegistryInput | None = None,
+    root_id: str | None = None,
+    surface_id: str | None = None,
+    catalog_id: str | None = None,
+    strict: bool = False,
+) -> ComponentTree:
+    """Deserializes an A2UI v0.9 / v0.9.1 wire payload or message envelope(s) into a ``ComponentTree``.
+
+    Defaults to the v0.9 Basic Catalog when ``catalogs`` is omitted.
+    """
+    return deserialize_component_tree(
+        payload,
+        catalogs=basic if catalogs is None else catalogs,
+        root_id=root_id,
+        surface_id=surface_id,
+        catalog_id=catalog_id,
+        strict=strict,
+        version="0.9",
+    )
+
+
+# Late imports: catalogs.basic imports runtime symbols from this package.
 from . import catalogs as catalogs
 from .catalogs import basic as basic
 from .catalogs.basic import (
@@ -118,6 +152,7 @@ __all__ = [
     "Button",
     "ButtonVariant",
     "Card",
+    "CatalogRegistryInput",
     "CheckBox",
     "CheckRule",
     "Child",
@@ -181,9 +216,11 @@ __all__ = [
     "TextField",
     "TextFieldVariant",
     "TextVariant",
+    "UnknownComponent",
     "Video",
     "VoidFunctionCall",
     "basic",
     "catalogs",
+    "deserialize",
     "flatten_component_tree",
 ]

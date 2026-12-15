@@ -85,8 +85,10 @@ List<String> _runtimeImportsFor(bool isV1) => <String>[
   'OPEN_ENUM_CONTEXT',
   'ObjectFunctionCall',
   'StringFunctionCall',
+  'UnknownComponent',
   if (isV1) 'ValidationResultFunctionCall',
   'VoidFunctionCall',
+  'deserialize',
   'flatten_component_tree',
   if (isV1) 'set_surface_extensions',
 ];

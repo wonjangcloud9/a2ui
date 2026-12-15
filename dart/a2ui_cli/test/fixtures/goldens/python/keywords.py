@@ -62,7 +62,9 @@ from a2ui.builder.v0_9 import (
     OPEN_ENUM_CONTEXT,
     ObjectFunctionCall,
     StringFunctionCall,
+    UnknownComponent,
     VoidFunctionCall,
+    deserialize,
     flatten_component_tree,
 )
 
@@ -131,6 +133,8 @@ __all__ = [
     "OPEN_ENUM_CONTEXT",
     "ObjectFunctionCall",
     "StringFunctionCall",
+    "UnknownComponent",
     "VoidFunctionCall",
+    "deserialize",
     "flatten_component_tree",
 ]

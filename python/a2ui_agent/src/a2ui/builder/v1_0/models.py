@@ -62,12 +62,12 @@ from a2ui.core.schema.v1_0 import (
     CheckRule as _CoreCheckRule,
     ComponentCommonMetadata,
     CreateSurfaceMetadata,
-    DataBinding as DataBinding,
+    DataBinding as _CoreDataBinding,
     Extensions as Extensions,
     FunctionCall as _CoreFunctionCall,
     LiteralObject,
 )
-from ..core.base_model import BuilderBaseModel
+from ..core.base_model import BuilderBaseModel, PreservedExtraMixin
 from ..core.base_node import ComponentBuilderNode as CoreComponentBuilderNode
 from ..core.child import Child
 from ..core.function_call import (
@@ -130,6 +130,33 @@ def _validate_default_catalog_id(value: Any) -> str | None:
     if not isinstance(value, str) or not value:
         raise ValueError("catalog_id must not be empty.")
     return value
+
+
+def _reject_reserved_at_extras(model: Any, model_name: str) -> None:
+    extras = getattr(model, "model_extra", None)
+    if not extras:
+        return
+    reserved = sorted(k for k in extras if k.startswith("@") and not k.startswith("@@"))
+    if reserved:
+        raise ValueError(
+            f"{model_name} cannot contain reserved '@' keys: {', '.join(reserved)}."
+        )
+
+
+class DataBinding(_CoreDataBinding):
+    """JSON Pointer binding to the client data model (``{"@path": "..."}``)."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_core(cls, data: Any) -> Any:
+        return coerce_core_model(cls, _CoreDataBinding, data)
+
+    @model_validator(mode="after")
+    def _reject_reserved_extra_keys(self) -> Self:
+        _reject_reserved_at_extras(self, "DataBinding")
+        return self
 
 
 class ComponentBuilderNode(CoreComponentBuilderNode):
@@ -266,6 +293,18 @@ class ComponentBuilderNode(CoreComponentBuilderNode):
                 cls.model_rebuild(force=True, raise_errors=True)
             except PydanticUndefinedAnnotation:
                 cls.model_rebuild(force=True, raise_errors=False)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_empty_metadata(cls, data: Any) -> Any:
+        """Treats a valid empty v1.0 ``"@metadata": {}`` envelope as unset ``extensions``."""
+        if isinstance(data, Mapping) and "@metadata" in data:
+            meta = data["@metadata"]
+            if isinstance(meta, Mapping) and not meta:
+                cleaned = dict(data)
+                cleaned.pop("@metadata", None)
+                return cleaned
+        return data
 
     @field_validator("catalog_id")
     @classmethod
@@ -504,6 +543,7 @@ else:
         @model_validator(mode="after")
         def _sync_catalog_id_fields_set(self) -> Self:
             _validate_non_empty_catalog_id(self.catalog_id)
+            _reject_reserved_at_extras(self, "FunctionCall")
             if self.catalog_id is None:
                 self.model_fields_set.discard("catalog_id")
             return self
@@ -692,7 +732,7 @@ DynamicValue = (
 )
 
 
-class CheckRule(_CoreCheckRule):
+class CheckRule(PreservedExtraMixin, _CoreCheckRule):
     """A single validation check rule applied to an input component.
 
     Enforces that ``condition`` is a ``DataBinding`` or a boolean/validationResult
@@ -714,7 +754,7 @@ class CheckRule(_CoreCheckRule):
         return coerce_core_model(cls, _CoreCheckRule, data)
 
 
-class AccessibilityAttributes(_CoreAccessibilityAttributes):
+class AccessibilityAttributes(PreservedExtraMixin, _CoreAccessibilityAttributes):
     """Attributes to enhance accessibility for assistive technologies or model understanding."""
 
     model_config = ConfigDict(populate_by_name=True)
@@ -728,7 +768,7 @@ class AccessibilityAttributes(_CoreAccessibilityAttributes):
         return coerce_core_model(cls, _CoreAccessibilityAttributes, data)
 
 
-class ActionEvent(_CoreActionEvent):
+class ActionEvent(PreservedExtraMixin, _CoreActionEvent):
     """The event to dispatch to the agent."""
 
     model_config = ConfigDict(populate_by_name=True)

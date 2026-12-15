@@ -17,16 +17,30 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any, Optional, Protocol
 
-from pydantic import PlainSerializer, SerializationInfo
+from pydantic import (
+    PlainSerializer,
+    SerializationInfo,
+    ValidationInfo,
+    ValidatorFunctionWrapHandler,
+    WrapValidator,
+)
 
 from a2ui.core import A2uiValidationError
 
 from .base_node import ComponentBuilderNode, ComponentRef
 from .id_allocator import IdAllocator
 
+DESERIALIZE_CONTEXT_KEY = "a2ui.deserialize"
 FLATTEN_CONTEXT_KEY = "a2ui.flatten"
+
+
+class ChildResolver(Protocol):
+    """Callback interface stored in Pydantic validation context during deserialization."""
+
+    def resolve_child_id(self, component_id: str) -> ComponentBuilderNode:
+        """Resolves a wire component ID into a builder node or ``ComponentRef``."""
 
 
 @dataclass
@@ -144,6 +158,31 @@ def emit_component(node: ComponentBuilderNode, context: FlattenContext) -> str:
     return allocated
 
 
+def resolve_child(
+    value: Any,
+    handler: ValidatorFunctionWrapHandler,
+    info: ValidationInfo,
+) -> Any:
+    """Resolves a wire component ID string into its node during deserialization.
+
+    Outside a deserialization context (normal authoring), passes straight
+    through to ``handler`` so bare strings remain rejected.
+    """
+    context = info.context
+    if isinstance(context, dict):
+        resolver = context.get(DESERIALIZE_CONTEXT_KEY)
+        if resolver is not None and hasattr(resolver, "resolve_child_id"):
+            if isinstance(value, str):
+                return resolver.resolve_child_id(value)
+            if isinstance(value, ComponentBuilderNode):
+                return handler(value)
+            raise ValueError(
+                "Child slot must be a component ID string during wire"
+                f" deserialization, got {type(value).__name__}."
+            )
+    return handler(value)
+
+
 def serialize_child(node: ComponentBuilderNode, info: SerializationInfo) -> Any:
     """Serializes a child slot as its component ID during a flatten pass.
 
@@ -158,6 +197,7 @@ def serialize_child(node: ComponentBuilderNode, info: SerializationInfo) -> Any:
 
 Child = Annotated[
     ComponentBuilderNode,
+    WrapValidator(resolve_child),
     PlainSerializer(serialize_child, return_type=Any),
 ]
-"""A nested child component that serializes to its allocated component ID."""
+"""A nested child component that resolves wire IDs on parse and serializes to its ID on flatten."""
